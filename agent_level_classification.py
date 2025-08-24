@@ -15,8 +15,8 @@ from sklearn.preprocessing import LabelEncoder
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-def load_train_test_datasets():
-    """Load the separate train and test datasets"""
+def load_datasets():
+    """Load the train and test datasets"""
     train_path = 'datasets/raw_datasets/raw_train_dataset.csv'
     test_path = 'datasets/raw_datasets/raw_test_dataset.csv'
     
@@ -91,20 +91,7 @@ def predict_and_evaluate(rf, le, X_test, test_data):
     
     return y_pred, y_pred_proba, test_data_with_predictions
 
-def generate_test_set_with_phenotypes():
-    """Generate test set WITH phenotypes for evaluation (1000 agents)"""
-    from bandit.bandit_phenotypes_observable import PhenotypeExperimentObservable
-   
-    # Generate test dataset with phenotypes (same as training set structure)
-    exp_test = PhenotypeExperimentObservable(n_agents=1000, n_trials=150)
-    test_data_with_phenotypes = exp_test.run_experiment_ultra_minimal(include_phenotype=True)
-    
-    # Save test dataset with phenotypes
-    test_path = 'datasets/raw_datasets/raw_test_dataset_with_phenotypes.csv'
-    test_data_with_phenotypes.to_csv(test_path, index=False)
-    print(f"Test dataset with phenotypes saved to: {test_path}")
-    
-    return test_data_with_phenotypes
+
 
 def calculate_accuracy_and_confusion_matrix(rf, le, test_data_with_phenotypes):
     """Calculate accuracy and confusion matrix on test dataset with phenotypes"""
@@ -201,7 +188,7 @@ def run_multiple_seeds(seeds=[42, 123, 456, 789, 999]):
         print(f"\n--- Running with seed {seed} ---")
         try:
             # Load separate train and test datasets
-            train_data, test_data = load_train_test_datasets()
+            train_data, test_data = load_datasets()
             
             # Prepare features for both datasets
             X_train, X_test, y_train, _ = prepare_agent_features(train_data, test_data)
@@ -212,11 +199,8 @@ def run_multiple_seeds(seeds=[42, 123, 456, 789, 999]):
             # Make predictions on test set
             y_pred, y_pred_proba, _ = predict_and_evaluate(rf, le, X_test, test_data)
             
-            # Generate test set WITH phenotypes for evaluation
-            test_data_with_phenotypes = generate_test_set_with_phenotypes()
-            
-            # Calculate accuracy
-            accuracy, _, _, _ = calculate_accuracy_and_confusion_matrix(rf, le, test_data_with_phenotypes)
+            # Use existing test_data for evaluation (it already has phenotypes)
+            accuracy, _, _, _ = calculate_accuracy_and_confusion_matrix(rf, le, test_data)
             
             results.append({'seed': seed, 'accuracy': accuracy})
             print(f"Seed {seed}: Accuracy = {accuracy:.4f} ({accuracy*100:.2f}%)")
@@ -269,7 +253,7 @@ def main():
     try:
         # Load separate train and test datasets
         print("\nLoading datasets...")
-        train_data, test_data = load_train_test_datasets()
+        train_data, test_data = load_datasets()
         
         # Prepare features for both datasets
         print("\nPreparing features...")
@@ -287,15 +271,14 @@ def main():
         print("\nAnalyzing predictions...")
         analyze_predictions(y_pred, y_pred_proba, test_data)
  
-        # Generate test set WITH phenotypes for evaluation (1000 agents)
-        test_data_with_phenotypes = generate_test_set_with_phenotypes()
+        # Use existing test_data for evaluation (it already has phenotypes)
         
         # Calculate accuracy and confusion matrix on full test set
-        accuracy, _, _, _ = calculate_accuracy_and_confusion_matrix(rf, le, test_data_with_phenotypes)
+        accuracy, _, _, _ = calculate_accuracy_and_confusion_matrix(rf, le, test_data)
         
         print(f"Model trained on {X_train.shape[0]} agents with {X_train.shape[1]} features each")
         print(f"Predictions made for {X_test.shape[0]} test agents")
-        print(f"Accuracy evaluated on {len(test_data_with_phenotypes)} test agents WITH phenotypes")
+        print(f"Accuracy evaluated on {len(test_data)} test agents with phenotypes")
         print(f"Overall Accuracy: {accuracy:.4f} ({accuracy*100:.2f}%)")
         print(f"Results saved to datasets/raw_datasets/")
         
