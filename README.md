@@ -2,11 +2,11 @@
 
 A clean, focused pipeline for behavioral phenotype classification using only 6 core observable features.
 
-## 🎯 Overview
+## Overview
 
 This pipeline demonstrates phenotype classification based purely on behavioral patterns, with **zero information leakage**. It uses only observable features that could be measured in real-world experiments.
 
-## 📊 Features Used
+## Features Used
 
 **6 Core Behavioral Features:**
 1. `trial_index` - Normalized trial position (0.0 to 1.0)
@@ -20,7 +20,7 @@ This pipeline demonstrates phenotype classification based purely on behavioral p
 - `initial_alpha`, `learning_rate`, `temperature` - Agent parameters
 - `agent_id`, `trial`, `phenotype` - Identifiers
 
-## 🚀 Quick Start
+## Quick Start
 
 ### 1. Generate Train and Test Datasets
 ```bash
@@ -49,7 +49,7 @@ python minimal_dataset_classification.py
 - Evaluates performance
 - Generates visualizations
 
-## 📁 Repository Structure
+## Repository Structure
 
 ```
 ├── README.md                           # This file
@@ -66,7 +66,7 @@ python minimal_dataset_classification.py
 └── requirements.txt                    # Dependencies
 ```
 
-## 📈 Performance Results
+## Performance Results
 
 **Classification Accuracy**: 50.4% (no information leakage)
 
@@ -77,27 +77,27 @@ python minimal_dataset_classification.py
 - **slow_learner**: 43% F1-score
 - **exploiter**: 36% F1-score
 
-## 🔧 Dependencies
+## Dependencies
 
 ```bash
 pip install numpy pandas scikit-learn matplotlib seaborn
 ```
 
-## 🎯 Use Cases
+## Use Cases
 
 - **Behavioral Research**: Phenotype classification from trial data
 - **Educational**: Understanding feature importance in ML
 - **Benchmarking**: Baseline for behavioral analysis
 - **Real-time Systems**: Low-latency phenotype identification
 
-## 🚨 Key Features
+## Key Features
 
-- ✅ **Zero Information Leakage**: Only observable behavioral features
-- ✅ **Minimal Complexity**: 6 features × 150 trials = 900 features per agent
-- ✅ **Reproducible**: Fixed random seeds for consistent results
-- ✅ **Scalable**: 2000 agents for robust analysis
-- ✅ **Clean Code**: Well-documented, modular design
+-  **Zero Information Leakage**: Only observable behavioral features
+-  **Minimal Complexity**: 6 features × 150 trials = 900 features per agent
+-  **Reproducible**: Fixed random seeds for consistent results
+-  **Scalable**: 2000 agents for robust analysis
+-  **Clean Code**: Well-documented, modular design
 
-## 📝 License
+## License
 
 MIT License - Feel free to use and modify!
