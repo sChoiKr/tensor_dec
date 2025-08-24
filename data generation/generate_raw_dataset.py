@@ -9,18 +9,18 @@ import sys
 import numpy as np
 import pandas as pd
 # Add project root to path
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from bandit.bandit_phenotypes_observable import PhenotypeExperimentObservable
 
 def generate_train_test_datasets(n_train_agents=1000, n_test_agents=1000, n_trials=150, train_seed=42, test_seed=123):
     """Generate separate train and test datasets with specified number of agents and random seeds"""
     np.random.seed(train_seed)
     exp_train = PhenotypeExperimentObservable(n_agents=n_train_agents, n_trials=n_trials)
-    train_data = exp_train.run_experiment_ultra_minimal()
+    train_data = exp_train.run_experiment_ultra_minimal(include_phenotype=True)  # Training set includes phenotype labels
     
     np.random.seed(test_seed)
     exp_test = PhenotypeExperimentObservable(n_agents=n_test_agents, n_trials=n_trials)
-    test_data = exp_test.run_experiment_ultra_minimal()
+    test_data = exp_test.run_experiment_ultra_minimal(include_phenotype=False)  # Test set excludes phenotype labels
     
     return train_data, test_data
 

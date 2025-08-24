@@ -518,8 +518,8 @@ class PhenotypeExperimentObservable:
             'recent_action_preference': recent_action_preference
         }
     
-    def run_experiment_ultra_minimal(self):
-        """Run experiment with only 6 core features: action, reward, trial_index, cumulative_reward, win_streak, action_switch"""
+    def run_experiment_ultra_minimal(self, include_phenotype=True):
+        """Run experiment with ultra-minimal features, structured by agent (one row per agent)"""
         phenotypes = self._sample_phenotypes()
         all_data = []
         
@@ -533,6 +533,9 @@ class PhenotypeExperimentObservable:
             action_history = []
             reward_history = []
             cumulative_reward = 0
+            
+            # Store all trial features for this agent
+            agent_features = {}
             
             # Run trials
             for trial in range(self.n_trials):
@@ -551,19 +554,18 @@ class PhenotypeExperimentObservable:
                 # Update agent (but don't extract internal features)
                 agent.update(action, reward)
                 
-                # Combine only ultra-minimal data
-                all_data.append({
-                    # Core identifiers
-                    'agent_id': agent_id,
-                    'trial': trial,
-                    'phenotype': phenotype_name,
-                    'initial_alpha': params['alpha'],
-                    'learning_rate': params['alpha'],
-                    'temperature': params['temperature'],
-                    
-                    # Ultra-minimal observable features only
-                    **ultra_minimal_features
-                })
+                # Store features for this trial
+                for feature_name, feature_value in ultra_minimal_features.items():
+                    agent_features[f'trial_{trial+1}_{feature_name}'] = feature_value
+            
+            # Create one row per agent with all trial features flattened
+            agent_row = {'agent_id': agent_id}
+            if include_phenotype:
+                agent_row['phenotype'] = phenotype_name
+            
+            # Add all trial features
+            agent_row.update(agent_features)
+            all_data.append(agent_row)
         
         self.data = pd.DataFrame(all_data)
         return self.data
