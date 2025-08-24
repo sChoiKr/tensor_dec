@@ -122,7 +122,7 @@ def evaluate_model(rf, le, X_test, y_test_encoded):
     
     return accuracy, y_pred, y_pred_proba
 
-def plot_results(y_test, y_pred, le, accuracy):
+def plot_confusion_matrix(y_test, y_pred, le, accuracy):
     """Plot classification results"""
 
     
@@ -153,67 +153,7 @@ def plot_results(y_test, y_pred, le, accuracy):
     ax1.legend()
     ax1.grid(True, alpha=0.3)
     
-    # Plot 2: Confusion Matrix
-    create_confusion_matrix(y_test_decoded, y_pred_decoded, accuracy, ax2)
-    
-    plt.tight_layout()
-    plt.savefig('minimal_dataset_classification_results.png', dpi=300, bbox_inches='tight')
-    plt.show()
-    
-    print("Results saved to: minimal_dataset_classification_results.png")
 
-def create_confusion_matrix(y_true, y_pred, accuracy, ax=None):
-    """Create and plot confusion matrix with proper phenotype ordering"""
-    desired_order = ['fast_learner', 'slow_learner', 'explorer', 'exploiter', 'random']
-    
-    # Create confusion matrix
-    cm = confusion_matrix(y_true, y_pred)
-    
-    # Get unique labels in current order
-    current_labels = np.unique(np.concatenate([y_true, y_pred]))
-    
-    # Create mapping for reordering
-    order_indices = [list(current_labels).index(phenotype) 
-                    for phenotype in desired_order 
-                    if phenotype in current_labels]
-    
-    # Reorder confusion matrix and labels
-    cm_reordered = cm[order_indices][:, order_indices]
-    labels_reordered = [current_labels[i] for i in order_indices]
-    
-    if ax is None:
-        # Create new figure if no axis provided
-        plt.figure(figsize=(10, 8))
-        ax = plt.gca()
-    
-    # Plot confusion matrix
-    im = ax.imshow(cm_reordered, cmap='Blues', interpolation='nearest')
-    
-    # Add count annotations
-    for i in range(len(labels_reordered)):
-        for j in range(len(labels_reordered)):
-            count = cm_reordered[i, j]
-            text = ax.text(j, i, str(count),
-                          ha="center", va="center", 
-                          color="black" if cm_reordered[i, j] < cm_reordered.max()/2 else "white",
-                          fontsize=10)
-    
-    # Set labels and title
-    ax.set_title(f'Confusion Matrix - Raw Features\nAccuracy: {accuracy:.3f}', 
-                 fontsize=12, pad=15)
-    ax.set_xlabel('Predicted Phenotype', fontsize=11)
-    ax.set_ylabel('True Phenotype', fontsize=11)
-    
-    # Set tick labels
-    ax.set_xticks(range(len(labels_reordered)))
-    ax.set_xticklabels(labels_reordered, rotation=45, ha='right')
-    ax.set_yticks(range(len(labels_reordered)))
-    ax.set_yticklabels(labels_reordered)
-    
-    # Add colorbar
-    plt.colorbar(im, ax=ax, shrink=0.8)
-    
-    return cm_reordered
 
 def main():
     """Main function"""
@@ -247,7 +187,7 @@ def main():
         accuracy, y_pred, y_pred_proba = evaluate_model(rf, le, X_test, y_test_encoded)
         
         # Plot results
-        plot_results(y_test_encoded, y_pred, le, accuracy)
+        plot_confusion_matrix(y_test_encoded, y_pred, le, accuracy)
         
         print("\n" + "=" * 60)
         print("CLASSIFICATION COMPLETED SUCCESSFULLY!")
