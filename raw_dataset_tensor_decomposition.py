@@ -107,26 +107,47 @@ def perform_cp_decomposition(tensor, rank=5, random_state=42, max_iter=5000, tol
 
 def manual_l1_normalize_cp(cp_decomposition, min_norm=1e-12):
     """
-    Normalize CP factors using L1 norm and adjust lambda weights accordingly.
-    
-    This function:
-    1. Normalizes each factor matrix so that each column sums to 1 (L1 norm)
-    2. Adjusts the lambda weights to preserve the mathematical relationship
-    3. Makes factors interpretable as probability distributions
-    
-    Mathematical relationship:
-    λ_new = λ_original × ||U||₁ × ||V||₁ × ||W||₁
-    where ||·||₁ is the L1 norm of each factor matrix
+    Manually normalize CP factors using L1 norm.
+    Each factor column sums to 1
+    The scaling is absorbed into the weights lambda_i
+    Factors can be interpreted as probability distributions
     """
+
+    # Extract weights and factors
     weights = cp_decomposition[0].copy()
     factors = [f.copy() for f in cp_decomposition[1]]
-    
+
+    # Store normalization constants
+    all_norms = []
+    factor_names = ['Agents', 'Trials', 'Features']
+
+    # Normalize each factor matrix
     for idx, factor in enumerate(factors):
+        factor_name = factor_names[idx] if idx < len(factor_names) else f'Factor{idx}'
+        
+        # Compute L1 norm for each column (sum of absolute values)
         l1_norms = np.sum(np.abs(factor), axis=0)
-        l1_norms[l1_norms < min_norm] = 1.0  # Avoid division by zero
+
+        # Avoid division by zero
+        zero_norm_mask = l1_norms < min_norm
+        l1_norms[zero_norm_mask] = 1.0
+
+        # Normalize: divide each column by its L1 norm
         factors[idx] = factor / l1_norms[np.newaxis, :]
-        weights *= l1_norms
-    
+
+        # Accumulate the normalization constants
+        all_norms.append(l1_norms)
+
+        # Verify normalization
+        col_sums = np.sum(factors[idx], axis=0)
+        print(f"{factor_name}: column sums = {col_sums[:3]}... should all be 1.0")
+
+    # Update weights to include all normalization constants
+    # New weight = original weight x product of all L1 norms
+    for r in range(len(weights)):
+        for norms in all_norms:
+            weights[r] *= norms[r]
+
     return (weights, factors)
 
 def extract_agent_features(decomposition, phenotypes):
@@ -277,14 +298,24 @@ def save_decomposition_matrix(decomposition, output_dir='datasets/decomposition_
     feature_df.to_csv(feature_file)
     print(f"Feature factors saved to: {feature_file}")
     
-    # Save weights
+    # Save weights (both original and normalized)
+    total_weight = np.sum(weights)
+    normalized_weights = weights / total_weight
+    
     weights_df = pd.DataFrame({
         'component': [f'component_{i+1}' for i in range(n_components)],
-        'weight': weights
+        'weight_original': weights,
+        'weight_normalized': normalized_weights,
+        'weight_percentage': normalized_weights * 100
     })
     weights_file = os.path.join(output_dir, f'cp_weights_rank{n_components}.csv')
     weights_df.to_csv(weights_file, index=False)
     print(f"Component weights saved to: {weights_file}")
+    
+    # Print normalized weights summary
+    print(f"\nComponent Weight Distribution (sums to 1.0):")
+    for i in range(n_components):
+        print(f"  Component {i+1}: {normalized_weights[i]:.4f} ({normalized_weights[i]*100:.2f}%)")
     
     # Save decomposition summary
     summary_data = {
