@@ -234,6 +234,68 @@ def create_confusion_matrix_heatmap(cm, phenotypes, accuracy, output_dir='datase
     
     print(f"Confusion matrix heatmap saved to: {filepath}")
 
+def save_decomposition_matrix(decomposition, output_dir='datasets/decomposition_results'):
+    """Save CP decomposition matrices to CSV files."""
+    import os
+    
+    # Create output directory if it doesn't exist
+    os.makedirs(output_dir, exist_ok=True)
+    
+    weights, factors = decomposition
+    n_components = len(weights)
+    
+    # Save agent factors (agents × components)
+    agent_factors = factors[0]
+    agent_df = pd.DataFrame(
+        agent_factors, 
+        columns=[f'component_{i+1}' for i in range(n_components)]
+    )
+    agent_df.index.name = 'agent_id'
+    agent_file = os.path.join(output_dir, f'cp_agent_factors_rank{n_components}.csv')
+    agent_df.to_csv(agent_file)
+    print(f"Agent factors saved to: {agent_file}")
+    
+    # Save trial factors (trials × components)
+    trial_factors = factors[1]
+    trial_df = pd.DataFrame(
+        trial_factors, 
+        columns=[f'component_{i+1}' for i in range(n_components)]
+    )
+    trial_df.index.name = 'trial_id'
+    trial_file = os.path.join(output_dir, f'cp_trial_factors_rank{n_components}.csv')
+    trial_df.to_csv(trial_file)
+    print(f"Trial factors saved to: {trial_file}")
+    
+    # Save feature factors (features × components)
+    feature_factors = factors[2]
+    feature_df = pd.DataFrame(
+        feature_factors, 
+        columns=[f'component_{i+1}' for i in range(n_components)]
+    )
+    feature_df.index.name = 'feature_id'
+    feature_file = os.path.join(output_dir, f'cp_feature_factors_rank{n_components}.csv')
+    feature_df.to_csv(feature_file)
+    print(f"Feature factors saved to: {feature_file}")
+    
+    # Save weights
+    weights_df = pd.DataFrame({
+        'component': [f'component_{i+1}' for i in range(n_components)],
+        'weight': weights
+    })
+    weights_file = os.path.join(output_dir, f'cp_weights_rank{n_components}.csv')
+    weights_df.to_csv(weights_file, index=False)
+    print(f"Component weights saved to: {weights_file}")
+    
+    # Save decomposition summary
+    summary_data = {
+        'metric': ['n_components', 'n_agents', 'n_trials', 'n_features'],
+        'value': [n_components, agent_factors.shape[0], trial_factors.shape[0], feature_factors.shape[0]]
+    }
+    summary_df = pd.DataFrame(summary_data)
+    summary_file = os.path.join(output_dir, f'cp_decomposition_summary_rank{n_components}.csv')
+    summary_df.to_csv(summary_file, index=False)
+    print(f"Decomposition summary saved to: {summary_file}")
+
 def main():
     """Main function for CP decomposition pipeline"""
     import argparse
@@ -249,6 +311,7 @@ def main():
     parser.add_argument("--tol", type=float, default=1e-8, help="Convergence tolerance (default: 1e-8)")
     parser.add_argument("--random-state", type=int, default=42, help="Random seed (default: 42)")
     parser.add_argument("--no-viz", action="store_true", help="Skip visualization")
+    parser.add_argument("--save-dec", action="store_true", help="Save decomposition matrices to CSV")
     
     args = parser.parse_args()
     
@@ -266,6 +329,11 @@ def main():
         )
         
         agent_features, _ = extract_agent_features(decomposition, phenotypes)
+        
+        # Save decomposition matrices if requested
+        if args.save_dec:
+            save_decomposition_matrix(decomposition)
+        
         accuracy, report, cm = evaluate_phenotype_classification(
             agent_features, phenotypes, random_state=args.random_state
         )
