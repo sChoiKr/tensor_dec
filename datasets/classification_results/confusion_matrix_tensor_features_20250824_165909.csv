@@ -1,0 +1,6 @@
+,exploiter,explorer,fast_learner,random,slow_learner
+exploiter,27,2,27,3,61
+explorer,1,50,18,45,6
+fast_learner,14,16,44,9,37
+random,0,38,2,80,0
+slow_learner,33,3,21,1,62

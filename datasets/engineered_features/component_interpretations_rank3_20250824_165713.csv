@@ -1,0 +1,4 @@
+component,weight,top_features,temporal_pattern,peak_trial,behavioral_focus
+component_1,1.0,"cumulative_reward, win_streak, trial_index",Increasing activity (learning/adaptation),150,cumulative_reward
+component_2,1.0,"cumulative_reward, trial_index, win_streak",Increasing activity (learning/adaptation),148,cumulative_reward
+component_3,1.0,"cumulative_reward, win_streak, reward",Increasing activity (learning/adaptation),150,cumulative_reward

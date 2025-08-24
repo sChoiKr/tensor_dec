@@ -610,6 +610,51 @@ class PhenotypeExperimentObservable:
             'action_switch': action_switch
         }
     
+    def run_experiment_original(self, include_phenotype=True):
+        """Run experiment with ultra-minimal features, structured by trial (one row per trial per agent)"""
+        phenotypes = self._sample_phenotypes()
+        all_data = []
+        
+        for agent_id, phenotype_name in enumerate(phenotypes):
+            # Initialize agent and environment
+            params = self.phenotypes[phenotype_name]
+            agent = QLearningAgent(alpha=params['alpha'], temperature=params['temperature'])
+            bandit = TwoArmedBandit()
+            
+            # Track history
+            action_history = []
+            reward_history = []
+            cumulative_reward = 0
+            
+            # Run trials
+            for trial in range(self.n_trials):
+                # Agent-environment interaction
+                action = agent.choose_action()
+                reward = bandit.pull(action)
+                cumulative_reward += reward
+                
+                # Update histories
+                action_history.append(action)
+                reward_history.append(reward)
+                
+                # Extract only ultra-minimal observable features
+                ultra_minimal_features = self._get_ultra_minimal_features(action, reward, trial, action_history, reward_history, cumulative_reward, self.n_trials)
+                
+                # Update agent (but don't extract internal features)
+                agent.update(action, reward)
+                
+                # Create one row per trial per agent
+                trial_row = {'agent_id': agent_id, 'trial': trial}
+                if include_phenotype:
+                    trial_row['phenotype'] = phenotype_name
+                
+                # Add trial features
+                trial_row.update(ultra_minimal_features)
+                all_data.append(trial_row)
+        
+        self.data = pd.DataFrame(all_data)
+        return self.data
+    
     def save_csv(self, filename='bandit_phenotypes_observable.csv', output_dir='datasets/raw_datasets'):
         """Save experiment data to CSV in the datasets directory"""
         if self.data is None:

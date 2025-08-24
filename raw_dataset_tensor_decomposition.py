@@ -18,14 +18,10 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 # Add project root to path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-try:
-    import tensorly as tl
-    from tensorly.decomposition import non_negative_parafac
-    from tensorly.cp_tensor import cp_normalize
-    TENSORLY_AVAILABLE = True
-except ImportError:
-    print("Warning: tensorly not available. Install with: pip install tensorly")
-    TENSORLY_AVAILABLE = False
+import tensorly as tl
+from tensorly.decomposition import non_negative_parafac
+from tensorly.cp_tensor import cp_normalize
+
 
 def load_raw_dataset_tensor(data_path='datasets/raw_datasets/raw_train_dataset.csv'):
     """Load raw dataset and create 3D tensor for decomposition."""
@@ -94,31 +90,54 @@ def preprocess_tensor(tensor, method='minmax'):
 
 def perform_cp_decomposition(tensor, rank=5, random_state=42, max_iter=5000, tol=1e-8):
     """Perform nonnegative CP decomposition."""
-    if not TENSORLY_AVAILABLE:
-        raise ImportError("tensorly is required for CP decomposition")
-    
-    print(f"Performing nonnegative CP decomposition with rank {rank}...")
-    
     decomp = non_negative_parafac(
-        tensor, rank=rank, init="random", n_iter_max=max_iter, 
-        tol=tol, random_state=random_state, verbose=1
+        tensor, rank=rank, init="svd", n_iter_max=max_iter, 
+        tol=tol, random_state=random_state, verbose=1, normalize_factors=False
     )
     
-    decomp_normalized = cp_normalize(decomp)
-    tensor_reconstructed = tl.cp_to_tensor(decomp_normalized)
+    # Apply L1 normalization
+    decomp_l1_normalized = manual_l1_normalize_cp(decomp)
+    
+    # Calculate reconstruction error
+    tensor_reconstructed = tl.cp_to_tensor(decomp_l1_normalized)
     reconstruction_error = np.mean((tensor - tensor_reconstructed) ** 2)
     
     print(f"Reconstruction error: {reconstruction_error:.6f}")
-    return decomp_normalized, reconstruction_error
+    return decomp_l1_normalized, reconstruction_error
+
+def manual_l1_normalize_cp(cp_decomposition, min_norm=1e-12):
+    """
+    Normalize CP factors using L1 norm and adjust lambda weights accordingly.
+    
+    This function:
+    1. Normalizes each factor matrix so that each column sums to 1 (L1 norm)
+    2. Adjusts the lambda weights to preserve the mathematical relationship
+    3. Makes factors interpretable as probability distributions
+    
+    Mathematical relationship:
+    λ_new = λ_original × ||U||₁ × ||V||₁ × ||W||₁
+    where ||·||₁ is the L1 norm of each factor matrix
+    """
+    weights = cp_decomposition[0].copy()
+    factors = [f.copy() for f in cp_decomposition[1]]
+    
+    for idx, factor in enumerate(factors):
+        l1_norms = np.sum(np.abs(factor), axis=0)
+        l1_norms[l1_norms < min_norm] = 1.0  # Avoid division by zero
+        factors[idx] = factor / l1_norms[np.newaxis, :]
+        weights *= l1_norms
+    
+    return (weights, factors)
 
 def extract_agent_features(decomposition, phenotypes):
     """Extract agent features from CP decomposition."""
     agent_factors = decomposition[1][0]
-    feature_names = [f'CP_Component_{i+1}' for i in range(agent_factors.shape[1])]
     print(f"Extracted {agent_factors.shape[1]} agent features from CP decomposition")
-    return agent_factors, feature_names
+    return agent_factors, None
 
-def evaluate_phenotype_classification(agent_features, phenotypes, test_size=0.3, random_state=42):
+
+
+def evaluate_phenotype_classification(agent_features, phenotypes, test_size=0.5, random_state=42):
     """Evaluate phenotype classification using extracted CP features."""
     print("Evaluating phenotype classification using CP features...")
     
@@ -146,13 +165,82 @@ def evaluate_phenotype_classification(agent_features, phenotypes, test_size=0.3,
     print(f"Classification accuracy: {accuracy:.4f}")
     return accuracy, report, cm
 
+def create_confusion_matrix_heatmap(cm, phenotypes, accuracy, output_dir='datasets/decomposition_results'):
+    """Create and save a confusion matrix heatmap visualization."""
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+    import os
+    
+    # Create output directory if it doesn't exist
+    os.makedirs(output_dir, exist_ok=True)
+    
+    # Set the phenotype order as requested
+    phenotype_order = ['fast_learner', 'slow_learner', 'explorer', 'exploiter', 'random']
+    
+    # Get the actual phenotype order from the data (sklearn maintains this order)
+    from sklearn.preprocessing import LabelEncoder
+    le = LabelEncoder()
+    le.fit(phenotypes)
+    actual_phenotype_order = le.classes_.tolist()
+    
+    # Reorder confusion matrix to match the desired phenotype order
+    phenotype_indices = []
+    for p in phenotype_order:
+        if p in actual_phenotype_order:
+            phenotype_indices.append(actual_phenotype_order.index(p))
+    
+    # Reorder the confusion matrix
+    cm_reordered = cm[phenotype_indices][:, phenotype_indices]
+    
+    # Create figure with larger size
+    plt.figure(figsize=(10, 8))
+    
+    # Create heatmap with custom styling
+    sns.heatmap(cm_reordered, 
+                annot=True, 
+                fmt='d', 
+                cmap='Blues', 
+                xticklabels=phenotype_order,
+                yticklabels=phenotype_order,
+                cbar_kws={'label': 'Number of Predictions'},
+                square=True,
+                linewidths=0.5,
+                linecolor='white')
+    
+    plt.title('Confusion Matrix - CP Decomposition Classification', 
+              fontsize=16, fontweight='bold', pad=20)
+    
+    # Add accuracy rate under the title
+    plt.figtext(0.5, 0.92, f'Classification Accuracy: {accuracy:.1%}', 
+                ha='center', fontsize=14, fontweight='bold')
+    
+    plt.xlabel('Predicted Phenotype', fontsize=12, fontweight='bold')
+    plt.ylabel('True Phenotype', fontsize=12, fontweight='bold')
+    
+    # Rotate x-axis labels for better readability
+    plt.xticks(rotation=45, ha='right')
+    plt.yticks(rotation=0)
+    
+    # Adjust layout to prevent label cutoff
+    plt.tight_layout()
+    
+    # Generate filename without timestamp
+    filename = f'confusion_matrix_heatmap_rank{cm.shape[0]}.png'
+    filepath = os.path.join(output_dir, filename)
+    
+    # Save the plot
+    plt.savefig(filepath, dpi=300, bbox_inches='tight')
+    plt.close()
+    
+    print(f"Confusion matrix heatmap saved to: {filepath}")
+
 def main():
     """Main function for CP decomposition pipeline"""
     import argparse
     
     parser = argparse.ArgumentParser(description="Raw Dataset CP Tensor Decomposition")
-    parser.add_argument("--data-path", type=str, default="datasets/raw_datasets/raw_train_dataset.csv",
-                       help="Path to raw dataset CSV file")
+    parser.add_argument("--data-path", type=str, default="datasets/raw_datasets/raw_train_dataset_original.csv",
+                       help="Path to raw dataset CSV file (default: 2000 agents)")
     parser.add_argument("--rank", type=int, default=5, help="Number of CP components (default: 5)")
     parser.add_argument("--preprocessing", type=str, default="minmax", 
                        choices=["minmax", "standard", "none"],
@@ -169,27 +257,20 @@ def main():
         print("RAW DATASET CP TENSOR DECOMPOSITION")
         print("=" * 60)
         
-        if not TENSORLY_AVAILABLE:
-            print("Error: tensorly is required for CP decomposition")
-            print("Install with: pip install tensorly")
-            return None
-        
-        tensor, features, phenotypes, agent_ids, trial_ids = load_raw_dataset_tensor(args.data_path)
-        tensor_processed, scaler_info = preprocess_tensor(tensor, method=args.preprocessing)
+        tensor, _, phenotypes, _, _ = load_raw_dataset_tensor(args.data_path)
+        tensor_processed, _ = preprocess_tensor(tensor, method=args.preprocessing)
         
         decomposition, reconstruction_error = perform_cp_decomposition(
             tensor_processed, rank=args.rank, random_state=args.random_state,
             max_iter=args.max_iter, tol=args.tol
         )
         
-        agent_features, feature_names = extract_agent_features(decomposition, phenotypes)
+        agent_features, _ = extract_agent_features(decomposition, phenotypes)
         accuracy, report, cm = evaluate_phenotype_classification(
             agent_features, phenotypes, random_state=args.random_state
         )
         
-        print("\n" + "=" * 60)
-        print("CP DECOMPOSITION RESULTS")
-        print("=" * 60)
+
         print(f"Dataset: {args.data_path}")
         print(f"Tensor shape: {tensor.shape}")
         print(f"CP rank: {args.rank}")
@@ -202,22 +283,14 @@ def main():
         print(f"\nConfusion Matrix:")
         print(cm)
         
-        print("\n" + "=" * 60)
-        print("CP DECOMPOSITION COMPLETED SUCCESSFULLY!")
-        print("=" * 60)
-        
-        return {
-            'decomposition': decomposition,
-            'agent_features': agent_features,
-            'accuracy': accuracy,
-            'reconstruction_error': reconstruction_error
-        }
-        
+        # Create and save confusion matrix heatmap
+        if not args.no_viz:
+            create_confusion_matrix_heatmap(cm, phenotypes, accuracy)
+
     except Exception as e:
         print(f"Error: {e}")
         import traceback
         traceback.print_exc()
-        return None
 
 if __name__ == "__main__":
     main()

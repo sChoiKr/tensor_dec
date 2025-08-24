@@ -1,0 +1,6 @@
+metric,value
+test_accuracy,0.43833333333333335
+cv_mean_accuracy,0.4574999999999999
+cv_std_accuracy,0.022022715545545236
+n_features,20.0
+n_agents,5.0
