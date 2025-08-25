@@ -88,22 +88,27 @@ def preprocess_tensor(tensor, method='minmax'):
     else:
         raise ValueError(f"Unknown preprocessing method: {method}")
 
-def perform_cp_decomposition(tensor, rank=5, random_state=42, max_iter=5000, tol=1e-8):
+def perform_cp_decomposition(tensor, rank=5, random_state=42, max_iter=5000, tol=1e-8, apply_l1_normalize=True):
     """Perform nonnegative CP decomposition."""
     decomp = non_negative_parafac(
         tensor, rank=rank, init="svd", n_iter_max=max_iter, 
         tol=tol, random_state=random_state, verbose=1, normalize_factors=False
     )
     
-    # Apply L1 normalization
-    decomp_l1_normalized = manual_l1_normalize_cp(decomp)
+    # Apply L1 normalization only if requested
+    if apply_l1_normalize:
+        decomp_normalized = manual_l1_normalize_cp(decomp)
+        print("Applied L1 normalization to CP factors")
+    else:
+        decomp_normalized = decomp
+        print("Skipped L1 normalization - using raw CP decomposition")
     
     # Calculate reconstruction error
-    tensor_reconstructed = tl.cp_to_tensor(decomp_l1_normalized)
+    tensor_reconstructed = tl.cp_to_tensor(decomp_normalized)
     reconstruction_error = np.mean((tensor - tensor_reconstructed) ** 2)
     
     print(f"Reconstruction error: {reconstruction_error:.6f}")
-    return decomp_l1_normalized, reconstruction_error
+    return decomp_normalized, reconstruction_error
 
 def manual_l1_normalize_cp(cp_decomposition, min_norm=1e-12):
     """
@@ -255,7 +260,7 @@ def create_confusion_matrix_heatmap(cm, phenotypes, accuracy, output_dir='datase
     
     print(f"Confusion matrix heatmap saved to: {filepath}")
 
-def save_decomposition_matrix(decomposition, output_dir='datasets/decomposition_results'):
+def save_decomposition_matrix(decomposition, output_dir='datasets/decomposition_results', l1_normalized=True):
     """Save CP decomposition matrices to CSV files."""
     import os
     
@@ -265,6 +270,9 @@ def save_decomposition_matrix(decomposition, output_dir='datasets/decomposition_
     weights, factors = decomposition
     n_components = len(weights)
     
+    # Determine output filename suffix based on normalization
+    norm_suffix = "_l1_normalized" if l1_normalized else "_raw"
+    
     # Save agent factors (agents × components)
     agent_factors = factors[0]
     agent_df = pd.DataFrame(
@@ -272,7 +280,7 @@ def save_decomposition_matrix(decomposition, output_dir='datasets/decomposition_
         columns=[f'component_{i+1}' for i in range(n_components)]
     )
     agent_df.index.name = 'agent_id'
-    agent_file = os.path.join(output_dir, f'cp_agent_factors_rank{n_components}.csv')
+    agent_file = os.path.join(output_dir, f'cp_agent_factors_rank{n_components}{norm_suffix}.csv')
     agent_df.to_csv(agent_file)
     print(f"Agent factors saved to: {agent_file}")
     
@@ -283,7 +291,7 @@ def save_decomposition_matrix(decomposition, output_dir='datasets/decomposition_
         columns=[f'component_{i+1}' for i in range(n_components)]
     )
     trial_df.index.name = 'trial_id'
-    trial_file = os.path.join(output_dir, f'cp_trial_factors_rank{n_components}.csv')
+    trial_file = os.path.join(output_dir, f'cp_trial_factors_rank{n_components}{norm_suffix}.csv')
     trial_df.to_csv(trial_file)
     print(f"Trial factors saved to: {trial_file}")
     
@@ -294,7 +302,7 @@ def save_decomposition_matrix(decomposition, output_dir='datasets/decomposition_
         columns=[f'component_{i+1}' for i in range(n_components)]
     )
     feature_df.index.name = 'feature_id'
-    feature_file = os.path.join(output_dir, f'cp_feature_factors_rank{n_components}.csv')
+    feature_file = os.path.join(output_dir, f'cp_feature_factors_rank{n_components}{norm_suffix}.csv')
     feature_df.to_csv(feature_file)
     print(f"Feature factors saved to: {feature_file}")
     
@@ -308,7 +316,7 @@ def save_decomposition_matrix(decomposition, output_dir='datasets/decomposition_
         'weight_normalized': normalized_weights,
         'weight_percentage': normalized_weights * 100
     })
-    weights_file = os.path.join(output_dir, f'cp_weights_rank{n_components}.csv')
+    weights_file = os.path.join(output_dir, f'cp_weights_rank{n_components}{norm_suffix}.csv')
     weights_df.to_csv(weights_file, index=False)
     print(f"Component weights saved to: {weights_file}")
     
@@ -319,13 +327,19 @@ def save_decomposition_matrix(decomposition, output_dir='datasets/decomposition_
     
     # Save decomposition summary
     summary_data = {
-        'metric': ['n_components', 'n_agents', 'n_trials', 'n_features'],
-        'value': [n_components, agent_factors.shape[0], trial_factors.shape[0], feature_factors.shape[0]]
+        'metric': ['n_components', 'n_agents', 'n_trials', 'n_features', 'l1_normalized'],
+        'value': [n_components, agent_factors.shape[0], trial_factors.shape[0], feature_factors.shape[0], l1_normalized]
     }
     summary_df = pd.DataFrame(summary_data)
-    summary_file = os.path.join(output_dir, f'cp_decomposition_summary_rank{n_components}.csv')
+    summary_file = os.path.join(output_dir, f'cp_decomposition_summary_rank{n_components}{norm_suffix}.csv')
     summary_df.to_csv(summary_file, index=False)
     print(f"Decomposition summary saved to: {summary_file}")
+    
+    # Print normalization status
+    if l1_normalized:
+        print(f"\nL1 Normalization: Applied - Factors sum to 1.0, weights adjusted accordingly")
+    else:
+        print(f"\nL1 Normalization: Skipped - Using raw CP decomposition factors and weights")
 
 def main():
     """Main function for CP decomposition pipeline"""
@@ -343,6 +357,7 @@ def main():
     parser.add_argument("--random-state", type=int, default=42, help="Random seed (default: 456)")
     parser.add_argument("--no-viz", action="store_true", help="Skip visualization")
     parser.add_argument("--save-dec", action="store_true", help="Save decomposition matrices to CSV")
+    parser.add_argument("--no-l1-normalize", action="store_true", help="Skip L1 normalization of CP factors")
     
     args = parser.parse_args()
     
@@ -356,14 +371,15 @@ def main():
         
         decomposition, reconstruction_error = perform_cp_decomposition(
             tensor_processed, rank=args.rank, random_state=args.random_state,
-            max_iter=args.max_iter, tol=args.tol
+            max_iter=args.max_iter, tol=args.tol, apply_l1_normalize=not args.no_l1_normalize
         )
         
         agent_features, _ = extract_agent_features(decomposition, phenotypes)
         
         # Save decomposition matrices if requested
         if args.save_dec:
-            save_decomposition_matrix(decomposition)
+            l1_normalized = not args.no_l1_normalize
+            save_decomposition_matrix(decomposition, l1_normalized=l1_normalized)
         
         accuracy, report, cm = evaluate_phenotype_classification(
             agent_features, phenotypes, random_state=args.random_state
@@ -374,6 +390,7 @@ def main():
         print(f"Tensor shape: {tensor.shape}")
         print(f"CP rank: {args.rank}")
         print(f"Preprocessing: {args.preprocessing}")
+        print(f"L1 Normalization: {'Applied' if not args.no_l1_normalize else 'Skipped'}")
         print(f"Reconstruction error: {reconstruction_error:.6f}")
         print(f"Classification accuracy: {accuracy:.4f}")
         
