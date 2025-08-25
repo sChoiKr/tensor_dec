@@ -1,4 +1,4 @@
-# Raw Dataset Classification Pipeline
+# Classification Pipeline
 
 A clean, focused pipeline for behavioral phenotype classification using only 6 core observable features.
 
