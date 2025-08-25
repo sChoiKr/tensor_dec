@@ -340,7 +340,7 @@ def main():
                        help="Preprocessing method (default: minmax)")
     parser.add_argument("--max-iter", type=int, default=5000, help="Maximum iterations (default: 5000)")
     parser.add_argument("--tol", type=float, default=1e-8, help="Convergence tolerance (default: 1e-8)")
-    parser.add_argument("--random-state", type=int, default=42, help="Random seed (default: 42)")
+    parser.add_argument("--random-state", type=int, default=42, help="Random seed (default: 456)")
     parser.add_argument("--no-viz", action="store_true", help="Skip visualization")
     parser.add_argument("--save-dec", action="store_true", help="Save decomposition matrices to CSV")
     

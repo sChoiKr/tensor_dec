@@ -1,0 +1,5 @@
+metric,value
+n_components,5
+n_agents,2000
+n_trials,150
+n_features,6
